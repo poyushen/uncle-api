@@ -1,4 +1,5 @@
 from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -91,16 +92,16 @@ class Group(BaseModel):
     損_港務費_人數: int | None = None
     損_其他支出費用_台幣: float | None = None
     損_其他支出費用_主貨幣: float | None = None
-    團隊領款單_應領帳戶餘額: str | None = None
-    團隊領款單_應領退佣: str | None = None
-    團隊領款單_其他: str | None = None
-    團隊領款單_應付款項: str | None = None
-    團隊領款單_應領總金額: str | None = None
-    團隊領款單_港幣金額: str | None = None
-    團隊領款單_台幣金額: str | None = None
-    團隊領款單_台支金額: str | None = None
-    團隊領款單_外幣: str | None = None
-    團隊領款單_外幣金額: str | None = None
+    團體領款單_應領帳戶餘額: str | None = None
+    團體領款單_應領退佣: str | None = None
+    團體領款單_其他: str | None = None
+    團體領款單_應付款項: str | None = None
+    團體領款單_應領總金額: str | None = None
+    團體領款單_港幣金額: str | None = None
+    團體領款單_台幣金額: str | None = None
+    團體領款單_台支金額: str | None = None
+    團體領款單_外幣: str | None = None
+    團體領款單_外幣金額: str | None = None
     update_time: datetime | None = None
     客戶總數: int | None = None
 
@@ -228,7 +229,7 @@ class GroupUser(BaseModel):
     領款金額_貨幣6: float | None = None
     領款金額_貨幣7: float | None = None
     領款金額_貨幣8: float | None = None
-    領款金額_其他: float | None = None
+    領款金額_總計: float | None = None
 
     model_config = {
         "json_schema_extra": {
@@ -280,7 +281,7 @@ class GroupUser(BaseModel):
                     "領款金額_貨幣6": None,
                     "領款金額_貨幣7": None,
                     "領款金額_貨幣8": None,
-                    "領款金額_其他": None,
+                    "領款金額_總計": None,
                 }
             ]
         }

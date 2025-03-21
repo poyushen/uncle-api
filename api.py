@@ -5,11 +5,11 @@ from typing import List
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
-from db import fetch_data, insert_data, exec_table
-from schema import User, Group, Location, Currency, GroupUser
+from db import exec_table, fetch_data, insert_data
+from schema import Currency, Group, GroupUser, Location, User
 
 app = FastAPI()
 
@@ -21,7 +21,8 @@ app.add_middleware(
     allow_origins=["*"],
 )
 
-NUM_COLS = json.load(open("./num_cols.json", "r"))
+with open("./num_cols.json", "r") as f:
+    NUM_COLS = json.load(f)
 
 
 @app.get("/")
@@ -153,7 +154,7 @@ def get_groups() -> List[Group]:
     Get all groups in T_旅行團
     """
 
-    sql = "SELECT * FROM PRAISE.dbo.T_旅行團"
+    sql = "SELECT * FROM PRAISE.dbo.T_旅行團 ORDER BY 出團日期 DESC"
     df = fetch_data(sql)
     if df is None:
         raise HTTPException(status_code=404, detail="No Group in DB.")
@@ -276,7 +277,7 @@ def update_group(group_date: str, group: Group):
         if k in ["update_time", "客戶總數"]:
             continue
         if v is None:
-            infos.append(f"{k} = NULL")
+            pass
         elif k in NUM_COLS["T_旅行團"]:
             infos.append(f"{k} = {v}")
         else:
