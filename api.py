@@ -21,7 +21,7 @@ app.add_middleware(
     allow_origins=["*"],
 )
 
-with open("./num_cols.json", "r") as f:
+with open("./num_cols.json", "r", encoding="utf-8") as f:
     NUM_COLS = json.load(f)
 
 
