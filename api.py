@@ -38,10 +38,12 @@ def get_users() -> List[User]:
 
     sql = "SELECT * FROM PRAISE.dbo.T_客戶"
     df = fetch_data(sql)
+
     if df is None:
         raise HTTPException(status_code=404, detail="No User in DB.")
 
     output = []
+
     for i in df.index:
         output.append({k: df[k].iloc[i] for k in User.__fields__.keys()})
 
@@ -79,6 +81,9 @@ def create_user(user: User):
         raise HTTPException(
             status_code=404, detail=f"User with ID {user_id} already exists."
         )
+
+    if user.__dict__["生日"] is None:
+        user.__dict__["生日"] = "1900-01-01"
 
     cols = list(User.__fields__.keys())
     types = ",".join(["%d" if col in NUM_COLS["T_客戶"] else "%s" for col in cols])
@@ -455,12 +460,6 @@ def update_currency(currency_name: str, currency: Currency):
     """
     Update currency with name [currency_name] in T_貨幣
     """
-
-    if currency_name != currency.__dict__["貨幣名稱"]:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Currency name {currency_name} and {currency.__dict__['貨幣名稱']} not matched.",
-        )
 
     fetch_sql = f"SELECT * FROM PRAISE.dbo.T_貨幣 WHERE 貨幣名稱 = N'{currency_name}'"
     df = fetch_data(fetch_sql)
