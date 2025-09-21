@@ -1,0 +1,4 @@
+.python-version
+build/
+uv.lock
+pyproject.toml
