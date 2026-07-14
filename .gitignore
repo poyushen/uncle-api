@@ -2,3 +2,4 @@
 build/
 uv.lock
 pyproject.toml
+__pycache__/
