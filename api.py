@@ -167,8 +167,12 @@ def get_groups() -> List[Group]:
     sql2 = "SELECT 出團日期, COUNT(客戶ID) AS 客戶總數 FROM PRAISE.dbo.T_旅行團客戶 GROUP BY 出團日期"
     df2 = fetch_data(sql2)
 
-    merged_df = pd.merge(df, df2, on="出團日期", how="left")
-    merged_df["客戶總數"] = merged_df["客戶總數"].fillna(0)
+    if df2 is None:
+        df["客戶總數"] = 0
+        merged_df = df
+    else:
+        merged_df = pd.merge(df, df2, on="出團日期", how="left")
+        merged_df["客戶總數"] = merged_df["客戶總數"].fillna(0)
 
     output = []
     for i in merged_df.index:
@@ -217,18 +221,19 @@ def create_group(group: Group):
     df = fetch_data(fetch_sql)
     if df is not None:
         raise HTTPException(
-            status_code=404, detail=f"Group with date {group_date} already exists."
+            status_code=400, detail=f"Group with date {group_date} already exists."
         )
 
     cols = list(Group.__fields__.keys())
     cols = [col for col in cols if col not in ["update_time", "客戶總數"]]
+    cols = [col for col in cols if group.__dict__[col] is not None]
     types = ",".join(["%d" if col in NUM_COLS["T_旅行團"] else "%s" for col in cols])
     sql = f"""
         INSERT INTO PRAISE.dbo.T_旅行團 ({", ".join(cols)}, add_time, add_user_id, update_time, update_user_id)
         values ({types}, %s, %d, %s, %d)
     """
 
-    data = [group.__dict__[k] for k in Group.__fields__.keys()]
+    data = [group.__dict__[k] for k in cols]
     data.extend([datetime.now(), 6, datetime.now(), 6])
 
     insert_data(sql, data)
@@ -544,6 +549,7 @@ def create_groupuser(group_user: GroupUser):
         )
 
     cols = list(GroupUser.__fields__.keys())
+    cols = [col for col in cols if group_user.__dict__[col] is not None]
     types = ",".join(
         ["%d" if col in NUM_COLS["T_旅行團客戶"] else "%s" for col in cols]
     )
@@ -552,7 +558,7 @@ def create_groupuser(group_user: GroupUser):
         values ({types})
     """
 
-    data = [group_user.__dict__[k] for k in GroupUser.__fields__.keys()]
+    data = [group_user.__dict__[k] for k in cols]
 
     insert_data(sql, data)
 
