@@ -1,11 +1,18 @@
+from os import getenv
+
 import numpy as np
 import pandas as pd
 import pymssql
 
 
-def build_connection():
+def build_connection(database: str | None = None) -> pymssql.Connection:
     connection = pymssql.connect(
-        server="0.0.0.0", port=1433, user="SA", password="1qaz!QAZ"
+        database=database if database is not None else getenv("UNCLE_DB_NAME", "PRAISE"),
+        # server="127.0.0.1", port=1433, user="SA", password="3065a780857~"
+        server="0.0.0.0",
+        port=1433,
+        user="SA",
+        password="1qaz!QAZ",
     )
 
     return connection

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class User(BaseModel):
@@ -53,7 +53,7 @@ class User(BaseModel):
     }
 
 
-class Group(BaseModel):
+class GroupDetails(BaseModel):
     出團日期: datetime
     貨幣1: str | None = None
     匯率1: float | None = None
@@ -102,8 +102,12 @@ class Group(BaseModel):
     團體領款單_台支金額: str | None = None
     團體領款單_外幣: str | None = None
     團體領款單_外幣金額: str | None = None
+
+
+class Group(GroupDetails):
+    團ID: int
     update_time: datetime | None = None
-    客戶總數: int | None = None
+    客戶總數: int
 
     model_config = {
         "json_schema_extra": {
@@ -182,9 +186,8 @@ class Currency(BaseModel):
     }
 
 
-class GroupUser(BaseModel):
+class GroupUserData(BaseModel):
     客戶ID: str
-    出團日期: datetime
     姓名: str | None = None
     備註: str | None = None
     佣金比率A: float | None = None
@@ -230,6 +233,11 @@ class GroupUser(BaseModel):
     領款金額_貨幣7: float | None = None
     領款金額_貨幣8: float | None = None
     領款金額_總計: float | None = None
+
+
+class GroupUser(GroupUserData):
+    團ID: int
+    出團日期: datetime
 
     model_config = {
         "json_schema_extra": {
@@ -286,3 +294,7 @@ class GroupUser(BaseModel):
             ]
         }
     }
+
+
+class GroupCreate(GroupDetails):
+                members: list[GroupUserData] = Field(default_factory=list)
