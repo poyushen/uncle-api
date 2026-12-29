@@ -29,15 +29,37 @@ IF (SELECT COUNT(*) FROM sys.columns
     THROW 51002, N'出團日期或客戶ID的定義與預期不同，請先檢查表結構。', 1;
 
 IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = @groups AND is_identity = 1)
-   OR EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = @groups AND is_primary_key = 1)
-    THROW 51003, N'旅行團表已有主鍵或 IDENTITY，請先檢查表結構。', 1;
+    THROW 51003, N'旅行團表已有 IDENTITY，請先檢查表結構。', 1;
 
 IF EXISTS (
     SELECT 1
     FROM sys.indexes i
     JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
     JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-    WHERE i.object_id IN (@groups, @members) AND i.is_unique = 1 AND ic.key_ordinal > 0
+    WHERE i.object_id IN (@groups, @members) AND i.is_primary_key = 1 AND ic.key_ordinal > 0
+    GROUP BY i.object_id, i.index_id
+    HAVING COUNT(*) <> CASE WHEN i.object_id = @groups THEN 1 ELSE 2 END
+        OR COUNT(*) <> SUM(CASE
+            WHEN c.name = N'出團日期' OR (i.object_id = @members AND c.name = N'客戶ID')
+            THEN 1 ELSE 0 END)
+)
+    THROW 51011, N'既有旅行團或團員主鍵與支援的欄位組合不同，請先檢查表結構。', 1;
+
+IF EXISTS (
+    SELECT 1 FROM sys.indexes i
+    JOIN sys.foreign_keys fk
+      ON fk.referenced_object_id = i.object_id AND fk.key_index_id = i.index_id
+    WHERE i.object_id IN (@groups, @members) AND i.is_primary_key = 1
+)
+    THROW 51012, N'有外鍵引用既有主鍵，請先由 DBA 處理相依關係。', 1;
+
+IF EXISTS (
+    SELECT 1
+    FROM sys.indexes i
+    JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+    JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+    WHERE i.object_id IN (@groups, @members) AND i.is_unique = 1
+      AND i.is_primary_key = 0 AND ic.key_ordinal > 0
     GROUP BY i.object_id, i.index_id
     HAVING COUNT(*) = SUM(CASE
         WHEN c.name = N'出團日期' OR (i.object_id = @members AND c.name = N'客戶ID')
@@ -47,6 +69,12 @@ IF EXISTS (
 
 IF EXISTS (SELECT 1 FROM sys.triggers WHERE parent_id = @members AND is_disabled = 0)
     THROW 51005, N'團員表有啟用中的觸發程序，請先由 DBA 確認回填的副作用。', 1;
+
+SELECT CASE WHEN k.parent_object_id = @groups THEN N'T_旅行團' ELSE N'T_旅行團客戶' END,
+    QUOTENAME(k.name), i.type_desc
+FROM sys.key_constraints k
+JOIN sys.indexes i ON i.object_id = k.parent_object_id AND i.index_id = k.unique_index_id
+WHERE k.parent_object_id IN (@groups, @members) AND k.type = 'PK';
 """
 
 CHECK_MIGRATED = """
@@ -74,7 +102,10 @@ OR (
     JOIN sys.indexes i ON i.object_id = k.parent_object_id AND i.index_id = k.unique_index_id
     WHERE i.is_disabled = 0 AND (
         (k.parent_object_id = @groups AND k.type = 'PK' AND k.name = N'PK_T_旅行團_團ID')
-        OR (k.parent_object_id = @members AND k.type = 'UQ' AND k.name = N'UQ_T_旅行團客戶_團ID_客戶ID')
+        OR (k.parent_object_id = @members AND (
+            (k.type = 'UQ' AND k.name = N'UQ_T_旅行團客戶_團ID_客戶ID')
+            OR (k.type = 'PK' AND k.name = N'PK_T_旅行團客戶_團ID_客戶ID')
+        ))
     )
 ) <> 2
 OR NOT EXISTS (
@@ -137,11 +168,10 @@ IF EXISTS (
 """
 
 ADD_CONSTRAINTS = """
-ALTER TABLE dbo.[T_旅行團客戶] ALTER COLUMN [團ID] bigint NOT NULL;
 ALTER TABLE dbo.[T_旅行團]
-    ADD CONSTRAINT [PK_T_旅行團_團ID] PRIMARY KEY NONCLUSTERED ([團ID]);
+    ADD CONSTRAINT [PK_T_旅行團_團ID] PRIMARY KEY {group_index_type} ([團ID]);
 ALTER TABLE dbo.[T_旅行團客戶]
-    ADD CONSTRAINT [UQ_T_旅行團客戶_團ID_客戶ID] UNIQUE NONCLUSTERED ([團ID], [客戶ID]);
+    ADD CONSTRAINT [{member_key_name}] {member_key_type} {member_index_type} ([團ID], [客戶ID]);
 ALTER TABLE dbo.[T_旅行團客戶] WITH CHECK
     ADD CONSTRAINT [FK_T_旅行團客戶_團ID] FOREIGN KEY ([團ID]) REFERENCES dbo.[T_旅行團] ([團ID]);
 """
@@ -164,7 +194,6 @@ def migrate(database: str, *, apply: bool) -> tuple[int, int] | None:
                 if cursor.fetchone() == (True,):
                     connection.rollback()
                     return None
-                cursor.execute(CHECK_SCHEMA)
                 lock = " WITH (TABLOCKX, HOLDLOCK)" if apply else ""
                 counts = []
                 for table in ("T_旅行團", "T_旅行團客戶"):
@@ -172,12 +201,30 @@ def migrate(database: str, *, apply: bool) -> tuple[int, int] | None:
                     (count,) = cursor.fetchone()
                     counts.append(count)
 
+                cursor.execute(CHECK_SCHEMA)
+                legacy_keys = {
+                    table: (quoted_name, index_type)
+                    for table, quoted_name, index_type in cursor.fetchall()
+                }
                 cursor.execute(CHECK_ROWS)
                 if apply:
                     cursor.execute(ADD_COLUMNS)
                     # A separate batch compiles against the newly added columns.
                     cursor.execute(BACKFILL)
-                    cursor.execute(ADD_CONSTRAINTS)
+                    cursor.execute("ALTER TABLE dbo.[T_旅行團客戶] ALTER COLUMN [團ID] bigint NOT NULL")
+                    for table, (quoted_name, _) in legacy_keys.items():
+                        cursor.execute(f"ALTER TABLE dbo.[{table}] DROP CONSTRAINT {quoted_name}")
+
+                    has_member_key = "T_旅行團客戶" in legacy_keys
+                    cursor.execute(ADD_CONSTRAINTS.format(
+                        group_index_type=legacy_keys.get("T_旅行團", ("", "NONCLUSTERED"))[1],
+                        member_key_name=(
+                            "PK_T_旅行團客戶_團ID_客戶ID" if has_member_key
+                            else "UQ_T_旅行團客戶_團ID_客戶ID"
+                        ),
+                        member_key_type="PRIMARY KEY" if has_member_key else "UNIQUE",
+                        member_index_type=legacy_keys.get("T_旅行團客戶", ("", "NONCLUSTERED"))[1],
+                    ))
 
             if apply:
                 connection.commit()
